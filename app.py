@@ -10,7 +10,6 @@ Executive light-theme dashboard wrapping `analytics_pipeline.py` across 5 tabs:
 
 from __future__ import annotations
 
-import io
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +35,6 @@ from analytics_pipeline import (
 )
 
 DATA_PATH = Path("data/simulated_transactions.csv")
-REQUIRED_COLUMNS = {"customer_id", "date", "category", "qty", "revenue"}
 
 EXECUTIVE_FONT = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
 
@@ -208,23 +206,6 @@ def load_default_dataset() -> pd.DataFrame:
     return df
 
 
-@st.cache_data(show_spinner="Parsing uploaded CSV...")
-def load_uploaded_dataset(file_bytes: bytes) -> pd.DataFrame:
-    """Parse and validate a user-uploaded CSV transaction file."""
-    df = pd.read_csv(io.BytesIO(file_bytes))
-    missing = REQUIRED_COLUMNS - set(df.columns)
-    if missing:
-        raise ValueError(f"Missing required columns: {', '.join(sorted(missing))}")
-    df = df.copy()
-    df["date"] = pd.to_datetime(df["date"], errors="coerce")
-    df["qty"] = pd.to_numeric(df["qty"], errors="coerce")
-    df["revenue"] = pd.to_numeric(df["revenue"], errors="coerce")
-    df = df.dropna(subset=["customer_id", "date", "category", "qty", "revenue"])
-    if df.empty:
-        raise ValueError("Uploaded CSV contains no valid rows after parsing.")
-    return df
-
-
 @st.cache_data(show_spinner="Running monthly sales forecasting...")
 def get_forecast_results(df: pd.DataFrame) -> dict[str, Any]:
     return run_forecasting(df)
@@ -268,34 +249,17 @@ def _compute_yoy_delta(
     return f"{pct:+.1f}% YoY (2024 vs 2023)", "normal"
 
 
-def render_sidebar(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, str]:
-    """Render sidebar branding, optional CSV upload, and Overview filters."""
+def render_sidebar(raw_df: pd.DataFrame) -> pd.DataFrame:
+    """Render sidebar branding and Overview filters."""
     st.sidebar.title("Python in Business Analytics")
     st.sidebar.caption(
         "Group: Rupkotha | Dept. of Accounting, Daffodil International University"
     )
     st.sidebar.divider()
 
-    uploaded_file = st.sidebar.file_uploader(
-        "Upload Transaction CSV (Optional)",
-        type=["csv"],
-        help="Required columns: customer_id, date, category, qty, revenue",
-    )
-
-    active_df = raw_df
-    data_source_label = "Simulated IEEE Case Study Dataset"
-    if uploaded_file is not None:
-        try:
-            active_df = load_uploaded_dataset(uploaded_file.getvalue())
-            data_source_label = f"Uploaded: {uploaded_file.name}"
-            st.sidebar.success(f"Loaded {len(active_df):,} rows from `{uploaded_file.name}`.")
-        except Exception as exc:
-            st.sidebar.error(f"Invalid CSV: {exc}. Falling back to default dataset.")
-            active_df = raw_df
-
     st.sidebar.subheader("Overview Filters")
-    min_dt = active_df["date"].min().date()
-    max_dt = active_df["date"].max().date()
+    min_dt = raw_df["date"].min().date()
+    max_dt = raw_df["date"].max().date()
 
     date_selection = st.sidebar.date_input(
         "Date Range",
@@ -310,26 +274,26 @@ def render_sidebar(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, st
     else:
         start_date = end_date = date_selection
 
-    all_categories = sorted(active_df["category"].astype(str).unique().tolist())
+    all_categories = sorted(raw_df["category"].astype(str).unique().tolist())
     selected_categories = st.sidebar.multiselect(
         "Product Categories",
         options=all_categories,
         default=all_categories,
     )
 
-    filtered_df = active_df[
-        (active_df["date"].dt.date >= start_date)
-        & (active_df["date"].dt.date <= end_date)
-        & (active_df["category"].astype(str).isin(selected_categories))
+    filtered_df = raw_df[
+        (raw_df["date"].dt.date >= start_date)
+        & (raw_df["date"].dt.date <= end_date)
+        & (raw_df["category"].astype(str).isin(selected_categories))
     ].copy()
 
     st.sidebar.divider()
     st.sidebar.info(
-        f"**Active Source:** {data_source_label}\n\n"
+        "**Dataset:** Simulated IEEE Case Study Dataset\n\n"
         "Date and category filters apply to **Tab 1 (Overview)**. "
         "Tabs 2–4 evaluate full-horizon pipeline models."
     )
-    return active_df, filtered_df, data_source_label
+    return filtered_df
 
 
 def render_overview_tab(filtered_df: pd.DataFrame) -> None:
@@ -933,7 +897,7 @@ def render_methodology_tab(active_df: pd.DataFrame) -> None:
 
     st.markdown("#### End-to-End 5-Stage Analytics Pipeline")
     stages = [
-        ("1. Load", "CRISP-DM: Data Understanding", "Ingest 24-month transaction logs or user CSVs; validate types & date bounds."),
+        ("1. Load", "CRISP-DM: Data Understanding", "Ingest 24-month transaction logs; validate types, categories & date bounds."),
         ("2. Clean", "CRISP-DM: Data Preparation", "Aggregate monthly series, engineer RFM & pre-July churn features, apply log1p scaling."),
         ("3. Model", "CRISP-DM: Modeling & Evaluation", "Forecast revenue (4 baselines), cluster via K-Means (K=4), predict churn (LR & RF)."),
         ("4. Visualise", "CRISP-DM: Interactive Analytics", "Deliver Plotly drill-downs, log-log RFM scatter, ROC curves, & threshold tuning."),
@@ -1009,8 +973,8 @@ def render_methodology_tab(active_df: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    raw_df = load_default_dataset()
-    active_df, filtered_df, _ = render_sidebar(raw_df)
+    active_df = load_default_dataset()
+    filtered_df = render_sidebar(active_df)
 
     st.title("Retail Business Analytics Dashboard")
     st.caption(

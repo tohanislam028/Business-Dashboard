@@ -71,4 +71,4 @@ python analytics_pipeline.py
 streamlit run app.py
 ```
 
-Once started, open the local URL displayed in the terminal (typically `http://localhost:8501`) to explore all 5 dashboard tabs or upload your own transaction CSV (`customer_id, date, category, qty, revenue`).
+Once started, open the local URL displayed in the terminal (typically `http://localhost:8501`) to explore all 5 dashboard tabs and interactive filters.
