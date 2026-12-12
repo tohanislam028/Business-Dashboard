@@ -1,3 +1,18 @@
-/.venv
-/.streamlit
-/__pycache__
+# Python virtual environments & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# macOS & Windows OS artifacts
+.DS_Store
+Thumbs.db
+
+# IDE & editor config folders
+.vscode/
+.idea/
+*.swp
+*.swo
+*.iml
